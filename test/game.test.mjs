@@ -72,3 +72,87 @@ test("Tolak jawaban sebelum mulai dan setelah batas waktu", () => {
     );
   }
 });
+
+import { cards, isAI, pic } from "../app/api/play/cards.ts";
+import { pairs, tiers } from "../app/api/play/game.ts";
+
+test("100 gambar unik, semua bersumber dan memiliki petunjuk", () => {
+  assert.equal(cards.length, 100);
+  assert.equal(new Set(cards.map((c) => c.file)).size, 100);
+  assert.equal(cards.filter((c) => c.link).length, 51);
+  assert.deepEqual(
+    Object.values(tiers)
+      .flat()
+      .sort((a, b) => a - b),
+    cards.map((_, i) => i),
+  );
+  assert.equal(pairs.length, 35);
+  assert.equal(new Set(pairs.flat()).size, 70);
+  for (const [a, b] of pairs)
+    assert.deepEqual([isAI(a), isAI(b)], [false, true]);
+  cards.forEach((card, i) => {
+    assert.ok(
+      card.title &&
+        card.text &&
+        card.x > 0 &&
+        card.x < 100 &&
+        card.y > 0 &&
+        card.y < 100,
+    );
+    assert.deepEqual(Object.keys(pic(i, false)), ["url"]);
+    assert.ok(existsSync("public" + pic(i, false).url));
+    if (!isAI(i)) {
+      assert.ok(card.author);
+      assert.match(
+        card.link,
+        /^https:\/\/commons\.wikimedia\.org\/wiki\/File:/,
+      );
+    }
+  });
+});
+
+for (const level of ["mixed", "easy", "medium", "hard"]) {
+  test("Rotasi, keseimbangan, dan final · " + level, () => {
+    for (const size of [6, 12, 18]) {
+      const r = create({ level, names, size }, "host");
+      let recent = new Set();
+      for (let i = 0; i < 100; i++) {
+        const seen = new Set(r.deck.flat());
+        assert.equal(r.deck.length, size);
+        assert.equal(seen.size, size + 3);
+        assert.ok([...seen].every((id) => !recent.has(id)));
+        const singles = r.deck.slice(0, -3);
+        const ai = singles.filter(([id]) => isAI(id)).length;
+        assert.equal(Math.abs(ai * 2 - singles.length), 1);
+        singles.forEach(([id], j) => {
+          const k =
+            level === "mixed"
+              ? ["easy", "medium", "hard"][Math.floor((j * 3) / singles.length)]
+              : level;
+          assert.ok(tiers[k].includes(id));
+        });
+        for (const [a, b] of r.deck.slice(-3)) {
+          assert.notEqual(isAI(a), isAI(b));
+          assert.ok(pairs.some((p) => p.includes(a) && p.includes(b)));
+        }
+        recent = seen;
+        r.phase = "end";
+        action(r, "host", { op: "reset" }, i);
+      }
+    }
+  });
+}
+
+test("Ruang lama tetap dapat dibuka dan diulang", () => {
+  const r = create({ names, size: 6 }, "host");
+  delete r.level;
+  r.deck = [[10], [3], [17], [19, 1], [8, 21], [7, 20]];
+  r.phase = "review";
+  r.deck.forEach((_, i) => {
+    r.idx = i;
+    assert.equal(view(r, "host", 0).solution, [1, 0, 1, 0, 1, 1][i]);
+  });
+  r.phase = "end";
+  action(r, "host", { op: "reset" }, 1);
+  assert.equal(view(r, "host", 1).difficulty, "Bertahap");
+});
