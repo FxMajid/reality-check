@@ -2,7 +2,30 @@ import { env } from "cloudflare:workers";
 import { action, create, view, type Room } from "./game";
 const reply = (obj: object, status = 200) =>
   Response.json(obj, { status, headers: { "cache-control": "no-store" } });
+
+const gameOrigin = "https://aibattle-quiz.vercel.app";
+
+export function OPTIONS(req: Request) {
+  const headers = new Headers({ Allow: "OPTIONS, POST", Vary: "Origin" });
+  if (req.headers.get("Origin") === gameOrigin) {
+    headers.set("Access-Control-Allow-Origin", gameOrigin);
+    headers.set("Access-Control-Allow-Methods", "POST");
+    headers.set("Access-Control-Allow-Headers", "Content-Type");
+    headers.set("Access-Control-Max-Age", "3600");
+  }
+  return new Response(null, { status: 204, headers });
+}
+
 export async function POST(req: Request) {
+  const response = await handlePlay(req);
+  if (req.headers.get("Origin") === gameOrigin) {
+    response.headers.set("Access-Control-Allow-Origin", gameOrigin);
+  }
+  response.headers.append("Vary", "Origin");
+  return response;
+}
+
+async function handlePlay(req: Request) {
   const db = env.DB!;
   try {
     if (!req.headers.get("content-type")?.startsWith("application/json"))
