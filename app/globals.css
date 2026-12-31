@@ -1161,3 +1161,34 @@ input {
     width: 210px;
   }
 }
+.levels {
+  text-align: left;
+}
+.levels .split span {
+  color: #5833ac;
+  background: #efe9ff;
+  padding: 3px 10px;
+  border-radius: 20px;
+  font-size: 0.85rem;
+}
+.levels .choices {
+  flex-wrap: wrap;
+}
+.levels .choices button {
+  min-width: min(92px, 45%);
+}
+.also p {
+  font-size: 0.94rem;
+  margin-block: 4px;
+}
+.also button {
+  flex-shrink: 0;
+}
+@media (max-width: 520px) {
+  .levels .choices button {
+    flex: 1 1 43%;
+  }
+  .levels .split span {
+    font-size: 0.77rem;
+  }
+}

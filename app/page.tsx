@@ -163,6 +163,7 @@ export default function Game() {
     [count, setCount] = useState(4),
     [sec, setSec] = useState(30),
     [size, setSize] = useState(18),
+    [level, setLevel] = useState("mixed"),
     [mode, setMode] = useState("live"),
     [names, rename] = useState(defaults),
     [code, input] = useState(""),
@@ -212,18 +213,21 @@ export default function Game() {
     }
     try {
       const before = Date.now();
-      const response = await fetch(process.env.NEXT_PUBLIC_GAME_API || "/api/play", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          key: secret.current,
-          code: target,
-          idx: room?.idx,
-          op,
-          ...body,
-        }),
-        signal: AbortSignal.timeout(10000),
-      });
+      const response = await fetch(
+        process.env.NEXT_PUBLIC_GAME_API || "/api/play",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            key: secret.current,
+            code: target,
+            idx: room?.idx,
+            op,
+            ...body,
+          }),
+          signal: AbortSignal.timeout(10000),
+        },
+      );
       const data = (await response.json()) as State & {
         error?: string;
         gone?: boolean;
@@ -469,6 +473,40 @@ export default function Game() {
             </label>
           ))}
         </div>
+        <div className="levels">
+          <div className="split">
+            <h3>Tingkat kesulitan</h3>
+            <span>100 gambar</span>
+          </div>
+          <div className="choices" role="group" aria-label="Tingkat kesulitan">
+            {[
+              ["mixed", "Bertahap"],
+              ["easy", "Mudah"],
+              ["medium", "Sedang"],
+              ["hard", "Sulit"],
+            ].map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={id === level}
+                className={id === level ? "selected" : ""}
+                onClick={() => setLevel(id)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <div className="note" aria-live="polite">
+            {level === "mixed"
+              ? "Mulai dari yang mudah, lalu naik ke sedang dan sulit."
+              : level === "easy"
+                ? "Cari kejanggalan yang mudah terlihat."
+                : level === "medium"
+                  ? "Telusuri pola, teks, dan sambungan benda."
+                  : "Gambar bisa tampak alami. Cek sumber saat pembahasan."}{" "}
+            Tiga soal terakhir selalu membandingkan dua gambar.
+          </div>
+        </div>
         <div className="grid options">
           {[
             [6, 12, 18],
@@ -494,7 +532,13 @@ export default function Game() {
           className="btn yellow"
           disabled={busy}
           onClick={() =>
-            call("create", { size, sec, names: names.slice(0, count), mode })
+            call("create", {
+              size,
+              level,
+              sec,
+              names: names.slice(0, count),
+              mode,
+            })
           }
         >
           <Gamepad2 />
@@ -559,6 +603,7 @@ export default function Game() {
           "Pilih tim"
         )}{" "}
         · {size} soal · {sec} detik
+        {phase === "lobby" && g.difficulty ? " · " + g.difficulty : ""}
       </div>
     );
     if (!host && !mine && (phase !== "lobby" || local))
@@ -813,7 +858,7 @@ export default function Game() {
                   </button>
                   <div>
                     <b>{choices[b]} asli</b>
-                    <br />
+                    <p>{pics[b].text}</p>
                     <Credit p={pics[b]} />
                   </div>
                 </div>
