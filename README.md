@@ -16,6 +16,12 @@ Pada tiga soal terakhir, cari gambar AI dari sepasang gambar. Setelah setiap soa
 
 Musik hanya diputar pada perangkat pemandu. Tombol pengeras suara mengatur volume. Kode ruang berlaku 24 jam. Gunakan browser yang sama untuk masuk kembali sebagai pemandu atau melanjutkan sesi tim.
 
+## Reaksi langsung
+
+Dalam mode **HP per tim**, setelah mengunci jawaban, ketuk 😂 🔥 😱 👏 🤔 😎 selama masih ada tim yang menjawab. Setiap tim bisa mengirim maksimal 3 reaksi per soal dengan jeda 3 detik. Tombol hilang ketika semua tim yang bertanding sudah menjawab atau waktu habis.
+
+Emoji melayang di tepi layar pemandu dengan bingkai warna tim. Pemandu bisa menyembunyikan atau menampilkannya lewat tombol **Reaksi** di samping daftar tim. Reaksi tidak memengaruhi jawaban maupun skor. Server menghapus reaksi saat pembahasan dibuka.
+
 ## Aturan kompetisi
 
 Ketiga fitur ini otomatis aktif di kedua mode. Permainan yang sudah berjalan dengan aturan lama tetap memakai aturan semula sampai pemandu memilih **Main lagi**.
