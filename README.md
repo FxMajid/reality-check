@@ -2,7 +2,7 @@
   <img src="public/scout.webp" alt="Maskot kamera Reality Check" width="260">
   <h1>Reality Check · Asli atau AI?</h1>
   <p>Kuis foto berbahasa Indonesia untuk 2–8 tim.</p>
-  <a href="https://reality-check-tim-8j.silkendune8.chatgpt.site/">Mainkan di browser</a>
+  <a href="https://aibattle-quiz.vercel.app/">Mainkan di browser</a>
 </div>
 
 ## Cara bermain
@@ -38,6 +38,14 @@ npm start
 ```
 
 Perintah terakhir melayani hasil build secara lokal. Gim menggunakan React, TypeScript, Vinext, Cloudflare Workers dan D1. GitHub Pages saja tidak menjalankan API permainan. Untuk hosting sendiri, siapkan D1, ganti ID contoh pada `wrangler.jsonc` dengan ID basis data tujuan, lalu terapkan migrasi di `drizzle/` pada basis data tersebut. Jangan mengunggah token atau data sesi.
+
+## Publikasi ke Vercel
+
+[Mainkan Reality Check](https://aibattle-quiz.vercel.app/) tanpa login. Alamat ini juga digunakan untuk kode QR ketika pemandu membuka lobi dari Vercel.
+
+- **Antarmuka** — Jalankan `npm ci` dan `npm run build:vercel` dengan Node.js 24. Vercel membaca `vercel.json` dan menyajikan isi `dist/vercel/`. Hasil build hanya berisi antarmuka dan aset publik.
+- **Server permainan** — Browser menghubungi `https://reality-check-tim-8j.silkendune8.chatgpt.site/api/play`. Cloudflare Worker dan D1 di ChatGPT Sites menangani ruang, jawaban dan skor. Pertahankan layanan ini saat menggunakan Vercel. Untuk pengembangan lokal, `npm run dev` memakai API lokal.
+- **Pembaruan** — Jika proyek Vercel terhubung ke repositori GitHub dengan cabang produksi `main`, setiap push ke cabang itu memicu build antarmuka. Perubahan API dan migrasi D1 perlu diterbitkan terpisah di server permainan. Periksa akses lintas domain di `app/api/play/route.ts` bila mengganti domain. Hanya alamat produksi Vercel yang diizinkan untuk permintaan lintas domain.
 
 ## Struktur
 
