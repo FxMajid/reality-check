@@ -212,7 +212,7 @@ export default function Game() {
     }
     try {
       const before = Date.now();
-      const response = await fetch("/api/play", {
+      const response = await fetch(process.env.NEXT_PUBLIC_GAME_API || "/api/play", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
