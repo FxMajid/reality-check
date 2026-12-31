@@ -6,6 +6,7 @@ type Team = {
   correct: number;
   pick: number;
   bonus: number;
+  streak?: number;
 };
 type Phase = "lobby" | "play" | "review" | "rank" | "end";
 export type Room = {
@@ -14,6 +15,8 @@ export type Room = {
   phase: Phase;
   deck: number[][];
   level?: "mixed" | Level;
+  regularSize?: number;
+  contenders?: number[];
   idx: number;
   start: number;
   sec: number;
@@ -115,7 +118,7 @@ function deck(n: number, level: Room["level"], previous: number[][] = []) {
   }
   // Reserve the active tier for the next play in long fixed-level games.
   // All pair IDs are disjoint. Three fresh pairs always fit in the bank.
-  const finalists = mix(
+  const finalPairs = mix(
     pairs.filter((pair) =>
       pair.every(
         (id) =>
@@ -125,7 +128,19 @@ function deck(n: number, level: Room["level"], previous: number[][] = []) {
       ),
     ),
   ).slice(0, 3);
-  return [...questions, ...finalists.map((pair) => mix([...pair]))];
+  if (finalPairs.length < 3) {
+    // Extra rounds may leave too few fresh pairs outside a fixed tier.
+    for (const pair of mix([...pairs])) {
+      if (
+        finalPairs.includes(pair) ||
+        pair.some((id) => used.has(id) || recent.has(id))
+      )
+        continue;
+      finalPairs.push(pair);
+      if (finalPairs.length === 3) break;
+    }
+  }
+  return [...questions, ...finalPairs.map((pair) => mix([...pair]))];
 }
 const clean = (s: unknown) =>
   typeof s === "string"
@@ -147,6 +162,7 @@ export function create(data: any, key: string): Room {
   const level: Room["level"] = levels.includes(data.level)
     ? data.level
     : "mixed";
+  const questions = deck(data.size, level);
   return {
     level,
     owner: key,
@@ -159,7 +175,8 @@ export function create(data: any, key: string): Room {
       bonus: 0,
     })),
     phase: "lobby",
-    deck: deck(data.size, level),
+    deck: questions,
+    regularSize: questions.length,
     idx: 0,
     start: 0,
     sec: [15, 30, 45, 60].includes(data.sec) ? data.sec : 30,
@@ -170,6 +187,35 @@ const solution = (r: Room) => {
   const pics = r.deck[r.idx];
   return pics.length === 1 ? Number(isAI(pics[0])) : pics.findIndex(isAI);
 };
+// Rooms created before competition scoring keep the old rules until a rematch.
+const sizeOf = (r: Room) => r.regularSize ?? r.deck.length;
+const tieRound = (r: Room) => Math.max(0, r.idx + 1 - sizeOf(r));
+const eligible = (r: Room, i: number) =>
+  !r.contenders || r.contenders.includes(i);
+const multiplier = (r: Room) =>
+  r.regularSize && !tieRound(r) && (r.idx + 1) % 6 === 0 ? 2 : 1;
+const tieLimit = 5;
+const streakReward = (streak: number) =>
+  streak > 0 && streak % 3 === 0 ? 300 : 0;
+function finalists(r: Room) {
+  if (!r.regularSize || r.idx + 1 < r.regularSize || tieRound(r) >= tieLimit)
+    return [];
+  const best = Math.max(...r.teams.map((t) => t.points));
+  const leaders = r.teams.flatMap((t, i) => (t.points === best ? [i] : []));
+  return leaders.length > 1 ? leaders : [];
+}
+function extraPair(r: Room) {
+  const seen = new Set(r.deck.flat());
+  const fixed = r.level && r.level !== "mixed" ? r.level : undefined;
+  const available = mix(
+    pairs.filter((pair) => pair.every((id) => !seen.has(id))),
+  );
+  // Save the selected tier for the next match when possible.
+  const pair = fixed
+    ? available.find((pair) => pair.every((id) => !tiers[fixed].includes(id)))
+    : undefined;
+  return mix([...(pair ?? available[0])]);
+}
 export function view(r: Room, key: string, now: number) {
   const host = r.owner === key,
     me = r.teams.findIndex((t) => t.key === key),
@@ -180,10 +226,15 @@ export function view(r: Room, key: string, now: number) {
   return {
     host,
     me,
-    stage,
+    stage: tieRound(r) ? "Sudden Death" : stage,
+    competition: !!r.regularSize,
+    multiplier: multiplier(r),
+    tieRound: tieRound(r),
+    tieLimit,
+    nextTie: show ? finalists(r) : [],
     difficulty: r.level && r.level !== "mixed" ? titles[r.level] : "Bertahap",
     phase: r.phase,
-    size: r.deck.length,
+    size: sizeOf(r),
     idx: r.idx,
     sec: r.sec,
     mode: r.mode,
@@ -192,9 +243,12 @@ export function view(r: Room, key: string, now: number) {
     solution: show ? solution(r) : -1,
     pics: r.phase === "lobby" ? [] : r.deck[r.idx].map((i) => pic(i, show)),
     teams: r.teams.map(
-      ({ name, key: token, points, correct, pick, bonus }, i) => ({
+      ({ name, key: token, points, correct, pick, bonus, streak = 0 }, i) => ({
         name,
         ready: !!token,
+        eligible: eligible(r, i),
+        streak,
+        streakBonus: show && !tieRound(r) ? streakReward(streak) : 0,
         points,
         correct,
         pick: show || i === me || (host && r.mode === "local") ? pick : -1,
@@ -244,20 +298,25 @@ export function action(r: Room, key: string, d: any, now: number) {
         (t.pick !== -1 || now > r.start + r.sec * 1000 || now < r.start))
     )
       throw Error("Waktu habis atau jawaban sudah terkunci.");
+    if (!eligible(r, local ? d.team : me))
+      throw Error("Tim ini hanya menonton Sudden Death.");
     t.pick = d.pick;
-    t.bonus = local
-      ? 0
-      : Math.max(0, Math.round(300 * (1 - (now - r.start) / (r.sec * 1000))));
+    t.bonus =
+      local || tieRound(r)
+        ? 0
+        : Math.max(0, Math.round(300 * (1 - (now - r.start) / (r.sec * 1000))));
     return;
   }
   if (!host) throw Error("Hanya pemandu yang dapat mengatur permainan.");
   if (d.op === "reset" && r.phase === "end") {
     r.phase = "lobby";
-    r.deck = deck(r.deck.length, r.level, r.deck);
+    r.deck = deck(sizeOf(r), r.level, r.deck);
+    r.regularSize = r.deck.length;
+    delete r.contenders;
     r.idx = 0;
     r.start = 0;
     for (const t of r.teams) {
-      t.points = t.correct = t.bonus = 0;
+      t.points = t.correct = t.bonus = t.streak = 0;
       t.pick = -1;
     }
     return;
@@ -269,7 +328,15 @@ export function action(r: Room, key: string, d: any, now: number) {
   ) {
     if (r.phase === "lobby" && r.mode === "live" && r.teams.some((t) => !t.key))
       throw Error("Tunggu semua tim masuk.");
-    if (r.phase === "rank") r.idx++;
+    if (r.phase === "rank") {
+      if (r.idx + 1 >= sizeOf(r)) {
+        const leaders = finalists(r);
+        if (!leaders.length) throw Error("Aksi tidak tersedia saat ini.");
+        r.contenders = leaders;
+        r.deck.push(extraPair(r));
+      }
+      r.idx++;
+    }
     r.phase = "play";
     r.start = now + 3000;
     for (const t of r.teams) {
@@ -282,21 +349,31 @@ export function action(r: Room, key: string, d: any, now: number) {
     if (
       r.mode === "live" &&
       now < r.start + r.sec * 1000 &&
-      r.teams.some((t) => t.pick < 0)
+      r.teams.some((t, i) => eligible(r, i) && t.pick < 0)
     )
       throw Error("Masih ada tim yang menjawab.");
     r.phase = "review";
-    for (const t of r.teams) {
-      if (t.pick === solution(r)) {
-        t.correct++;
-        t.bonus += 700;
-        t.points += t.bonus;
-      } else t.bonus = 0;
+    const answer = solution(r);
+    for (const [i, t] of r.teams.entries()) {
+      if (!eligible(r, i)) continue;
+      if (t.pick !== answer) {
+        t.bonus = t.streak = 0;
+        continue;
+      }
+      t.correct++;
+      if (tieRound(r)) {
+        t.bonus = 1;
+      } else {
+        t.streak = r.regularSize ? (t.streak ?? 0) + 1 : 0;
+        const streakBonus = streakReward(t.streak);
+        t.bonus = (700 + t.bonus) * multiplier(r) + streakBonus;
+      }
+      t.points += t.bonus;
     }
     return;
   }
   if (d.op === "rank" && r.phase === "review") {
-    r.phase = r.idx === r.deck.length - 1 ? "end" : "rank";
+    r.phase = r.idx + 1 >= sizeOf(r) && !finalists(r).length ? "end" : "rank";
     return;
   }
   throw Error("Aksi tidak tersedia saat ini.");
