@@ -1,4 +1,4 @@
-import { pic } from "./cards.ts";
+import { isAI, pic } from "./cards.ts";
 type Team = {
   name: string;
   key: string;
@@ -13,6 +13,7 @@ export type Room = {
   teams: Team[];
   phase: Phase;
   deck: number[][];
+  level?: "mixed" | Level;
   idx: number;
   start: number;
   sec: number;
@@ -25,25 +26,106 @@ function mix<T>(items: T[]) {
   }
   return items;
 }
-function deck(n: number) {
-  const m = n === 6 ? 1 : n === 12 ? 3 : 5;
-  const rows = [
-    [0, 10, 12, 6, 9],
-    [11, 3, 13, 2, 14],
-    [16, 17, 5, 4, 18],
-  ];
-  return [
-    ...rows.flatMap((row) =>
-      mix(row)
-        .slice(0, m)
-        .map((i) => [i]),
+// IDs must remain stable for rooms created before a bank update.
+export const tiers = {
+  easy: [
+    0, 1, 4, 6, 9, 24, 29, 31, 34, 36, 37, 42, 46, 51, 56, 60, 61, 10, 12, 14,
+    15, 19, 20, 73, 74, 76, 77, 78, 81, 92, 93, 94, 95,
+  ],
+  medium: [
+    2, 3, 5, 7, 8, 23, 26, 28, 32, 33, 40, 43, 45, 48, 50, 52, 53, 11, 13, 16,
+    17, 18, 21, 22, 64, 67, 69, 79, 80, 96, 97, 98, 99,
+  ],
+  hard: [
+    25, 27, 30, 35, 38, 39, 41, 44, 47, 49, 54, 55, 57, 58, 59, 62, 63, 65, 66,
+    68, 70, 71, 72, 75, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91,
+  ],
+};
+type Level = keyof typeof tiers;
+const levels: Level[] = ["easy", "medium", "hard"];
+const titles = { easy: "Mudah", medium: "Sedang", hard: "Sulit" };
+export const pairs = [
+  [1, 19],
+  [7, 20],
+  [8, 21],
+  [3, 22],
+  [23, 64],
+  [24, 65],
+  [25, 66],
+  [26, 67],
+  [27, 68],
+  [28, 69],
+  [29, 70],
+  [30, 71],
+  [31, 73],
+  [32, 74],
+  [33, 75],
+  [35, 77],
+  [36, 78],
+  [37, 79],
+  [39, 81],
+  [40, 82],
+  [41, 83],
+  [42, 84],
+  [43, 85],
+  [44, 86],
+  [45, 87],
+  [46, 88],
+  [47, 89],
+  [48, 90],
+  [49, 91],
+  [50, 92],
+  [51, 95],
+  [52, 96],
+  [53, 97],
+  [54, 98],
+  [55, 99],
+];
+const partner = new Map<number, number>();
+for (const [a, b] of pairs) {
+  partner.set(a, b);
+  partner.set(b, a);
+}
+function deck(n: number, level: Room["level"], previous: number[][] = []) {
+  const perTier = n === 6 ? 1 : n === 12 ? 3 : 5;
+  const recent = new Set(previous.flat());
+  const used = new Set<number>();
+  const questions: number[][] = [];
+  const fixed = level && level !== "mixed" ? level : undefined;
+  // Keep a difference of one across the odd number of solo rounds.
+  // Vary which of the three blocks gets the extra AI image.
+  const majority = Math.random() < 0.5;
+  const extra = mix([majority, majority, !majority]);
+  for (const step of levels) {
+    const pool = tiers[fixed ?? step];
+    const block: number[][] = [];
+    const majorityAI = extra.pop();
+    for (let i = 0; i < perTier; i++) {
+      const wantAI = i % 2 === 0 ? majorityAI : !majorityAI;
+      const candidates = pool.filter(
+        (id) => !used.has(id) && isAI(id) === wantAI,
+      );
+      const cost = (id: number) =>
+        Number(recent.has(id)) * 2 + Number(used.has(partner.get(id) ?? -1));
+      const id = mix(candidates).sort((a, b) => cost(a) - cost(b))[0];
+      block.push([id]);
+      used.add(id);
+    }
+    questions.push(...mix(block));
+  }
+  // Reserve the active tier for the next play in long fixed-level games.
+  // All pair IDs are disjoint. Three fresh pairs always fit in the bank.
+  const finalists = mix(
+    pairs.filter((pair) =>
+      pair.every(
+        (id) =>
+          !used.has(id) &&
+          !recent.has(id) &&
+          !(fixed && perTier === 5 && tiers[fixed].includes(id)),
+      ),
     ),
-    ...mix([
-      [1, 19],
-      [8, 21],
-      [7, 20],
-    ]).map((r) => mix(r)),
-  ];
+  ).slice(0, 3);
+  return [...questions, ...finalists.map((pair) => mix([...pair]))];
 }
 const clean = (s: unknown) =>
   typeof s === "string"
@@ -62,7 +144,11 @@ export function create(data: any, key: string): Room {
     new Set(names.map((n) => clean(n).toLowerCase())).size !== names.length
   )
     throw Error("Isi 2–8 nama tim yang berbeda.");
+  const level: Room["level"] = levels.includes(data.level)
+    ? data.level
+    : "mixed";
   return {
+    level,
     owner: key,
     teams: names.map((n) => ({
       name: clean(n),
@@ -73,7 +159,7 @@ export function create(data: any, key: string): Room {
       bonus: 0,
     })),
     phase: "lobby",
-    deck: deck(data.size),
+    deck: deck(data.size, level),
     idx: 0,
     start: 0,
     sec: [15, 30, 45, 60].includes(data.sec) ? data.sec : 30,
@@ -82,24 +168,20 @@ export function create(data: any, key: string): Room {
 }
 const solution = (r: Room) => {
   const pics = r.deck[r.idx];
-  return pics.length === 1
-    ? Number(pics[0] >= 10)
-    : pics.findIndex((i) => i >= 10);
+  return pics.length === 1 ? Number(isAI(pics[0])) : pics.findIndex(isAI);
 };
 export function view(r: Room, key: string, now: number) {
   const host = r.owner === key,
     me = r.teams.findIndex((t) => t.key === key),
     show = r.phase === "review" || r.phase === "rank" || r.phase === "end";
-  const stage =
-    r.idx >= r.deck.length - 3
-      ? "Final"
-      : ["Pemanasan", "Makin teliti", "Tantangan"][
-          Math.floor(r.idx / ((r.deck.length - 3) / 3))
-        ];
+  const current = r.deck[r.idx];
+  const tier = levels.find((l) => tiers[l].includes(current[0]));
+  const stage = current.length === 2 ? "Final A/B" : titles[tier ?? "medium"];
   return {
     host,
     me,
     stage,
+    difficulty: r.level && r.level !== "mixed" ? titles[r.level] : "Bertahap",
     phase: r.phase,
     size: r.deck.length,
     idx: r.idx,
@@ -171,7 +253,7 @@ export function action(r: Room, key: string, d: any, now: number) {
   if (!host) throw Error("Hanya pemandu yang dapat mengatur permainan.");
   if (d.op === "reset" && r.phase === "end") {
     r.phase = "lobby";
-    r.deck = deck(r.deck.length);
+    r.deck = deck(r.deck.length, r.level, r.deck);
     r.idx = 0;
     r.start = 0;
     for (const t of r.teams) {
