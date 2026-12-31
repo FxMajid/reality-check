@@ -4,6 +4,10 @@ import { existsSync } from "node:fs";
 import { action, create, view } from "../app/api/play/game.ts";
 
 const names = ["Kilat", "Roket", "Bintang", "Api"];
+function solution(room) {
+  const q = room.deck[room.idx];
+  return q.length === 1 ? Number(isAI(q[0])) : q.findIndex(isAI);
+}
 const keys = ["red", "blue", "green", "yellow"];
 
 for (const mode of ["live", "local"]) {
@@ -27,12 +31,19 @@ for (const mode of ["live", "local"]) {
           assert.ok(!p.text);
           assert.ok(existsSync("public" + p.url));
         }
+        const right = solution(room);
+        assert.equal(before.multiplier, (idx + 1) % 6 ? 1 : 2);
         keys.forEach((key, team) => {
           const vote = () =>
             action(
               room,
               mode === "local" ? "host" : key,
-              { op: "vote", team, pick: team % 2, idx },
+              {
+                op: "vote",
+                team,
+                pick: team === 0 || team === 1 + (idx % 3) ? right : 1 - right,
+                idx,
+              },
               now,
             );
           vote();
@@ -46,6 +57,13 @@ for (const mode of ["live", "local"]) {
         const after = view(room, "host", now);
         assert.ok(after.pics.every((p) => p.text && p.title));
         assert.equal(after.teams.filter((t) => t.bonus > 0).length, 2);
+        assert.equal(after.teams[0].streak, idx + 1);
+        assert.equal(after.teams[0].streakBonus, (idx + 1) % 3 ? 0 : 300);
+        assert.equal(
+          after.teams[0].bonus,
+          (mode === "local" ? 700 : 990) * before.multiplier +
+            after.teams[0].streakBonus,
+        );
         assert.throws(() => host("show", now));
         host("rank", now + 100);
         if (idx < size - 1) host("next", now + 200);
@@ -53,11 +71,12 @@ for (const mode of ["live", "local"]) {
       assert.equal(room.phase, "end");
       assert.equal(
         room.teams.reduce((sum, t) => sum + t.points, 0),
-        size * 2 * (mode === "local" ? 700 : 990),
+        (size + size / 6) * 2 * (mode === "local" ? 700 : 990) +
+          (size / 3) * 300,
       );
       host("reset", room.start + 9999);
       assert.equal(room.phase, "lobby");
-      assert.ok(room.teams.every((t) => t.points === 0));
+      assert.ok(room.teams.every((t) => t.points === 0 && t.streak === 0));
     });
   }
 }
@@ -155,4 +174,134 @@ test("Ruang lama tetap dapat dibuka dan diulang", () => {
   r.phase = "end";
   action(r, "host", { op: "reset" }, 1);
   assert.equal(view(r, "host", 1).difficulty, "Bertahap");
+});
+
+function match(mode, size = 6) {
+  const r = create({ names, mode, size, level: "hard", sec: 15 }, "host");
+  if (mode === "live")
+    keys.forEach((key, team) => action(r, key, { op: "join", team }, 0));
+  const host = (op, delay = 0) =>
+    action(r, "host", { op, idx: r.idx }, r.start + delay);
+  const vote = (team, right, delay = 0) =>
+    action(
+      r,
+      mode === "local" ? "host" : keys[team],
+      {
+        op: "vote",
+        team,
+        idx: r.idx,
+        pick: right ? solution(r) : 1 - solution(r),
+      },
+      r.start + delay,
+    );
+  const read = () => view(r, keys[1], r.start);
+  host("start");
+  return { r, host, vote, read };
+}
+
+test("Salah dan kehabisan waktu memutus streak", () => {
+  const { r, host, vote } = match("live");
+  for (let i = 0; i < 3; i++) {
+    vote(0, true);
+    vote(1, i !== 2);
+    if (i !== 2) vote(2, true);
+    assert.throws(() => host("show"));
+    host("show", 15000);
+    host("rank");
+    if (i < 2) host("next");
+  }
+  assert.deepEqual(
+    r.teams.map((t) => t.streak),
+    [3, 0, 0, 0],
+  );
+  assert.deepEqual(
+    r.teams.map((t) => t.bonus),
+    [1300, 0, 0, 0],
+  );
+});
+
+for (const mode of ["live", "local"]) {
+  test(
+    mode + " · hanya pemimpin ikut Sudden Death, tanpa bonus kecepatan",
+    () => {
+      const { r, host, vote, read } = match(mode);
+      for (let i = 0; i < 6; i++) {
+        keys.forEach((_, j) => vote(j, j !== 1));
+        host("show");
+        host("rank");
+        host("next");
+      }
+      const initial = r.teams[0].points;
+      assert.equal(read().tieRound, 1);
+      assert.equal(read().size, 6);
+      assert.deepEqual(
+        read().teams.map((t) => t.eligible),
+        [true, false, true, true],
+      );
+      assert.equal(read().solution, -1);
+      assert.throws(() => vote(1, true));
+      vote(0, true);
+      vote(2, false);
+      if (mode === "live") assert.throws(() => host("show"));
+      vote(3, true, 5000);
+      host("show", 5000);
+      assert.deepEqual(
+        read().teams.map((t) => t.bonus),
+        [1, 0, 0, 1],
+      );
+      assert.deepEqual(read().nextTie, [0, 3]);
+      host("rank");
+      host("next");
+      assert.throws(() => vote(2, true));
+      vote(0, false);
+      vote(3, false);
+      host("show");
+      host("rank");
+      assert.deepEqual(read().nextTie, [0, 3]);
+      host("next");
+      vote(3, true);
+      vote(0, false);
+      host("show");
+      host("rank");
+      assert.equal(r.phase, "end");
+      assert.deepEqual(
+        r.teams.map((t) => t.points),
+        [initial + 1, 0, initial, initial + 2],
+      );
+      host("reset");
+      assert.equal(r.deck.length, 6);
+      assert.ok(
+        read().teams.every((t) => t.eligible && !t.streak && !t.points),
+      );
+      if (mode === "live") assert.ok(read().teams.every((t) => t.ready));
+    },
+  );
+}
+
+test("Seri lima ronde tambahan, juara bersama dan pertandingan ulang", () => {
+  const { r, host, vote, read } = match("local", 18);
+  for (const level of ["hard", "easy", "medium", "mixed"]) {
+    r.level = level;
+    for (let round = 0; round < 20; round++) {
+      for (let i = 0; i < 23; i++) {
+        keys.forEach((_, j) => vote(j, true));
+        host("show");
+        host("rank");
+        if (i < 22) host("next");
+      }
+      assert.equal(r.phase, "end");
+      assert.equal(read().tieRound, 5);
+      assert.equal(read().multiplier, 1);
+      assert.deepEqual(read().nextTie, []);
+      const seen = new Set(r.deck.flat());
+      assert.equal(seen.size, 31);
+      host("reset");
+      assert.equal(r.deck.length, 18);
+      assert.ok(r.deck.flat().every((id) => !seen.has(id)));
+      host("start");
+    }
+    r.phase = "end";
+    host("reset");
+    host("start");
+  }
 });
