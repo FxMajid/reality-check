@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import {
   Camera,
+  Smile,
   Sparkles,
   Expand,
   Shrink,
@@ -65,6 +66,90 @@ function Team({ i }: { i: number }) {
     <span className="avatar" style={{ background: colors[i] }}>
       <Icon fill="currentColor" size={22} />
     </span>
+  );
+}
+const reactionNames: Record<string, string> = {
+  "😂": "Tertawa",
+  "🔥": "Semangat",
+  "😱": "Kaget",
+  "👏": "Tepuk tangan",
+  "🤔": "Berpikir",
+  "😎": "Keren",
+};
+function ReactionPad({
+  pad,
+  time,
+  busy,
+  send,
+}: {
+  pad: NonNullable<State["reactionPad"]>;
+  time: number;
+  busy: boolean;
+  send: (emoji: string) => void;
+}) {
+  const wait = Math.max(0, Math.ceil((pad.nextAt - time) / 1000));
+  return (
+    <div className="reaction-pad" role="group" aria-label="Reaksi langsung">
+      <div className="split">
+        <b>Kirim reaksi</b>
+        <small role="status">
+          {!pad.remaining
+            ? "Batas tercapai"
+            : busy
+              ? "Mengirim…"
+              : wait
+                ? pad.last + " terkirim · " + wait + " dtk"
+                : "Sisa " + pad.remaining + " reaksi"}
+        </small>
+      </div>
+      <div className="reaction-keys">
+        {pad.emojis.map((emoji) => (
+          <button
+            key={emoji}
+            type="button"
+            aria-label={reactionNames[emoji]}
+            title={reactionNames[emoji]}
+            disabled={busy || wait > 0 || !pad.remaining}
+            className={
+              emoji === pad.last && (wait || !pad.remaining) ? "sent" : ""
+            }
+            onClick={() => send(emoji)}
+          >
+            {emoji}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+function ReactionStream({
+  events,
+  visible,
+}: {
+  events: State["reactions"];
+  visible: boolean;
+}) {
+  return (
+    <div
+      className="reaction-stream"
+      aria-hidden="true"
+      style={{ opacity: visible ? 1 : 0 }}
+    >
+      {events.map(({ team, emoji, at }) => (
+        <span
+          className={"reaction-float " + (team % 2 ? "right" : "left")}
+          key={team + "-" + at}
+          style={
+            {
+              "--lane": Math.floor(team / 2),
+              "--team": colors[team],
+            } as CSSProperties
+          }
+        >
+          {emoji}
+        </span>
+      ))}
+    </div>
   );
 }
 function Party({ end = false }: { end?: boolean }) {
@@ -163,6 +248,10 @@ function Rules() {
         <h3>2. Periksa gambarnya</h3>Ketuk gambar untuk memperbesar. Pilih Asli
         atau AI satu kali sebelum waktu habis. Pada tiga soal final, pilih
         gambar A atau B yang dibuat AI.
+        <br />
+        <b>Reaksi langsung</b> · Setelah menjawab dari HP, ketuk emoji saat
+        menunggu tim lain. Reaksi melayang di layar pemandu. Setiap tim bisa
+        mengirim hingga 3 reaksi per soal dengan jeda 3 detik.
         <h3>3. Kumpulkan poin</h3>Benar mendapat 700 poin, ditambah hingga 300
         poin untuk kecepatan di mode HP. Salah atau kosong bernilai 0.
         <h3>4. Kejar bonus</h3>
@@ -194,6 +283,7 @@ export default function Game() {
     [names, rename] = useState(defaults),
     [code, input] = useState(""),
     [busy, lock] = useState(false),
+    [showReactions, setShowReactions] = useState(true),
     [msg, say] = useState(""),
     [dialog, modal] = useState(""),
     [zoom, see] = useState<Pic | null>(null),
@@ -774,6 +864,9 @@ export default function Game() {
         );
       return (
         <section className="arena">
+          {host && !local && left > 0 && g.reactions?.length > 0 && (
+            <ReactionStream events={g.reactions} visible={showReactions} />
+          )}
           <div className="split">
             <b className="strap">{progress}</b>
             <b className="strap">
@@ -843,6 +936,19 @@ export default function Game() {
                         </span>
                       ),
                   )}
+                  <button
+                    type="button"
+                    className="reaction-toggle"
+                    aria-label="Tampilkan reaksi"
+                    aria-pressed={showReactions}
+                    title={
+                      showReactions ? "Sembunyikan reaksi" : "Tampilkan reaksi"
+                    }
+                    onClick={() => setShowReactions((v) => !v)}
+                  >
+                    <Smile size={19} />
+                    Reaksi {showReactions ? "aktif" : "mati"}
+                  </button>
                 </div>
               )}
               {hostBtn(
@@ -856,12 +962,22 @@ export default function Game() {
           ) : (
             <div className="controls">
               {mine.answered || !left ? (
-                <div className="strap">
-                  {mine.answered
-                    ? "Terkunci · " + choices[mine.pick]
-                    : "Waktu habis"}{" "}
-                  · Tunggu pembahasan
-                </div>
+                <>
+                  <div className="strap">
+                    {mine.answered
+                      ? "Terkunci · " + choices[mine.pick]
+                      : "Waktu habis"}{" "}
+                    · Tunggu pembahasan
+                  </div>
+                  {mine.answered && left > 0 && g.reactionPad && (
+                    <ReactionPad
+                      pad={g.reactionPad}
+                      busy={busy}
+                      time={time}
+                      send={(emoji) => call("react", { emoji })}
+                    />
+                  )}
+                </>
               ) : (
                 <>
                   <p>{mine.name} · Jawaban tidak bisa diubah</p>
