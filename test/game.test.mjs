@@ -305,3 +305,99 @@ test("Seri lima ronde tambahan, juara bersama dan pertandingan ulang", () => {
     host("start");
   }
 });
+
+const react = (r, key, emoji, delay = 0, idx = r.idx) =>
+  action(r, key, { op: "react", idx, emoji }, r.start + delay);
+
+test("Reaksi hanya untuk tim yang sudah menjawab dan hanya terlihat oleh pemandu", () => {
+  const { r, vote } = match("live");
+  const read = (key, delay = 0) => view(r, key, r.start + delay);
+  assert.equal(read(keys[0]).reactionPad, null);
+  for (const key of ["host", "guest", keys[0]])
+    assert.throws(() => react(r, key, "🔥"));
+  vote(0, true);
+  assert.deepEqual(read(keys[0]).reactionPad.emojis, [
+    "😂",
+    "🔥",
+    "😱",
+    "👏",
+    "🤔",
+    "😎",
+  ]);
+  for (const bad of [null, 1, "😀", "🔥🔥", ["🔥"], "<script>"])
+    assert.throws(() => react(r, keys[0], bad));
+  assert.throws(() => react(r, keys[0], "🔥", 0, 1));
+  assert.throws(() => react(r, keys[0], "🔥", -1));
+  react(r, keys[0], "🔥");
+  assert.deepEqual(read("host").reactions, [
+    { team: 0, emoji: "🔥", at: r.start },
+  ]);
+  assert.deepEqual(read("host", 1000).reactions, read("host").reactions);
+  assert.equal(read("host").teams[0].pick, -1);
+  assert.deepEqual(read("host", 4500).reactions, read("host").reactions);
+  assert.deepEqual(read("host", 10000).reactions, []);
+  for (const key of [...keys, "guest"]) {
+    assert.deepEqual(read(key).reactions, []);
+    if (key !== keys[0]) assert.ok(!JSON.stringify(read(key)).includes("🔥"));
+  }
+  const local = match("local");
+  local.vote(0, true);
+  assert.throws(() => react(local.r, "host", "🔥"));
+  assert.equal(local.read().reactionPad, null);
+});
+
+test("Jeda dan kuota per tim terpisah, tanpa perubahan skor, bersih saat ganti soal", () => {
+  const { r, host, vote } = match("live");
+  const read = (key, delay = 0) => view(r, key, r.start + delay);
+  vote(0, true);
+  vote(1, true);
+  react(r, keys[0], "😂");
+  react(r, keys[1], "👏");
+  assert.equal(read("host").reactions.length, 2);
+  assert.equal(read(keys[0]).reactionPad.nextAt, r.start + 3000);
+  assert.throws(() => react(r, keys[0], "😱", 2999), /Tunggu/);
+  react(r, keys[0], "😱", 3000);
+  react(r, keys[0], "🤔", 6000);
+  assert.deepEqual(
+    read("host", 6000).reactions.map((e) => e.emoji),
+    ["🤔", "👏"],
+  );
+  assert.equal(read(keys[0], 6000).reactionPad.remaining, 0);
+  assert.throws(() => react(r, keys[0], "🔥", 9000), /3 reaksi/);
+  assert.equal(read(keys[1], 9000).reactionPad.remaining, 2);
+  react(r, keys[1], "😎", 9000);
+  vote(2, false, 9000);
+  vote(3, false, 9000);
+  assert.throws(() => react(r, keys[2], "😱", 9000));
+  assert.equal(read(keys[1], 9000).reactionPad, null);
+  host("show", 9000);
+  assert.deepEqual(
+    r.teams.map((t) => t.points),
+    [1000, 1000, 0, 0],
+  );
+  assert.ok(r.teams.every((t) => !t.reaction));
+  assert.deepEqual(read("host", 9000).reactions, []);
+  assert.throws(() => react(r, keys[1], "🔥", 9000));
+  host("rank", 9000);
+  host("next", 9000);
+  vote(0, true);
+  assert.equal(read(keys[0]).reactionPad.remaining, 3);
+  assert.throws(() => react(r, keys[0], "👏", 0, 0));
+});
+
+test("Reaksi ditutup saat waktu habis dan penonton Sudden Death tidak bisa mengirim", () => {
+  const { r, vote } = match("live");
+  r.contenders = [0, 2];
+  vote(0, true);
+  assert.throws(() => react(r, keys[1], "😂"));
+  react(r, keys[0], "👏", 14999);
+  assert.equal(view(r, keys[0], r.start + 15000).reactionPad, null);
+  assert.deepEqual(view(r, "host", r.start + 15000).reactions, []);
+  assert.throws(() => react(r, keys[0], "😂", 15000));
+  const round = match("live");
+  round.r.contenders = [1, 3];
+  round.vote(1, true);
+  round.vote(3, false);
+  assert.equal(round.read().reactionPad, null);
+  assert.throws(() => react(round.r, keys[1], "😂"));
+});
