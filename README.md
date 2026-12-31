@@ -16,6 +16,14 @@ Pada tiga soal terakhir, cari gambar AI dari sepasang gambar. Setelah setiap soa
 
 Musik hanya diputar pada perangkat pemandu. Tombol pengeras suara mengatur volume. Kode ruang berlaku 24 jam. Gunakan browser yang sama untuk masuk kembali sebagai pemandu atau melanjutkan sesi tim.
 
+## Bank soal
+
+Ada 100 gambar dengan pembahasan, terdiri dari 51 foto bersumber dan 49 gambar buatan AI. Pilih **Bertahap** untuk melewati ronde mudah, sedang, lalu sulit. Pilih **Mudah**, **Sedang**, atau **Sulit** untuk mempertahankan satu tingkat pada semua soal tunggal.
+
+Tiga soal terakhir memakai pasangan A/B dari 35 pasangan bertema serupa. Setiap pasangan berisi satu foto asli dan satu gambar AI. Tingkat kesulitan soal tunggal tidak membatasi babak final. Pemandu bisa membuka pembahasan kedua gambar dan tautan foto pembanding. Tekan **Main lagi** di ruang yang sama untuk menghindari gambar dari pertandingan sebelumnya.
+
+Sebagian kejanggalan sengaja diminta saat membuat gambar AI. Saat membahas soal sulit, ajak tim menjelaskan apa yang masih perlu diperiksa dan bandingkan dengan sumber fotonya.
+
 ## Menjalankan secara lokal
 
 Gunakan Node.js 24 dan npm. Dari direktori utama proyek, jalankan perintah berikut.
