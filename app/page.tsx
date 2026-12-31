@@ -137,6 +137,22 @@ function Credit({ p }: { p: Pic }) {
     <small>Dibuat dengan OpenAI untuk kuis ini.</small>
   );
 }
+function Competition({ size }: { size: number }) {
+  return (
+    <div className="perks">
+      <span>
+        <Flame size={16} /> +300 tiap 3 benar beruntun
+      </span>
+      <span>
+        <Zap size={16} /> 2× soal{" "}
+        {[6, 12, 18].filter((n) => n <= size).join(", ")}
+      </span>
+      <span>
+        <Trophy size={16} /> Sudden Death jika seri di puncak
+      </span>
+    </div>
+  );
+}
 function Rules() {
   return (
     <>
@@ -148,9 +164,19 @@ function Rules() {
         atau AI satu kali sebelum waktu habis. Pada tiga soal final, pilih
         gambar A atau B yang dibuat AI.
         <h3>3. Kumpulkan poin</h3>Benar mendapat 700 poin, ditambah hingga 300
-        poin untuk kecepatan di mode HP. Salah atau kosong bernilai 0. Jika
-        seri, tim berbagi peringkat.
-        <h3>4. Buka pembahasan</h3>Lingkaran menandai detail untuk diamati. Ciri
+        poin untuk kecepatan di mode HP. Salah atau kosong bernilai 0.
+        <h3>4. Kejar bonus</h3>
+        <b>Win Streak</b> memberi +300 setiap 3 jawaban benar beruntun. Salah
+        atau melewatkan soal memutus rentetan.
+        <br />
+        <b>Double Points</b> menggandakan poin jawaban dan kecepatan pada soal
+        ke-6, 12, dan 18. Bonus Win Streak tetap +300.
+        <h3>5. Sudden Death</h3>
+        Jika posisi pertama seri, tim teratas bertanding lagi. Jawaban benar
+        bernilai 1 poin tanpa bonus. Hanya pemimpin yang lanjut. Jika semua
+        salah atau semua benar, coba lagi. Masih seri setelah 5 ronde tambahan?
+        Juara bersama!
+        <h3>6. Buka pembahasan</h3>Lingkaran menandai detail untuk diamati. Ciri
         visual bisa mengecoh. Label jawaban mengikuti sumber foto dan catatan
         pembuatan gambar AI.
       </div>
@@ -528,6 +554,7 @@ export default function Game() {
             </div>
           ))}
         </div>
+        <Competition size={size} />
         <button
           className="btn yellow"
           disabled={busy}
@@ -561,11 +588,31 @@ export default function Game() {
       sec,
       solution,
       stage,
+      tieRound,
+      tieLimit,
+      nextTie,
+      multiplier,
     } = g;
     const local = mode === "local",
       mine = teams[me],
       ready = teams.filter((t) => t.ready).length,
-      answered = teams.filter((t) => t.answered).length;
+      competing = teams.filter((t) => t.eligible),
+      answered = competing.filter((t) => t.answered).length;
+    const progress = tieRound
+      ? "Sudden Death · " + tieRound + "/" + tieLimit
+      : stage + " · " + (idx + 1) + "/" + size;
+    const event =
+      multiplier === 2 ? (
+        <span className="power">
+          <Zap fill="currentColor" size={18} />
+          Double Points · 2×
+        </span>
+      ) : tieRound ? (
+        <span className="power duel">
+          <Trophy size={18} /> {competing.length} tim · +1 jika benar
+        </span>
+      ) : null;
+    const watching = !host && mine && !mine.eligible;
     const ordered = teams
       .map((t, i) => ({ ...t, i }))
       .sort((a, b) => b.points - a.points);
@@ -633,6 +680,7 @@ export default function Game() {
                 ? "Tim kamu siap!"
                 : "Pilih tim kamu"}
           </h2>
+          {g.competition && <Competition size={size} />}
           <div className={host && !local ? "twins" : ""}>
             {host && !local && (
               <div className="scan">
@@ -719,18 +767,15 @@ export default function Game() {
       if (wait > 0)
         return (
           <div className="count" key={wait}>
-            <b>
-              {stage} · Soal {idx + 1}
-            </b>
+            <b>{progress}</b>
+            {event}
             <strong>{wait}</strong>
           </div>
         );
       return (
         <section className="arena">
           <div className="split">
-            <b className="strap">
-              {stage} · {idx + 1}/{size}
-            </b>
+            <b className="strap">{progress}</b>
             <b className="strap">
               <Timer size={19} />
               {left} dtk
@@ -739,6 +784,12 @@ export default function Game() {
           <div className="track">
             <i style={{ width: (100 * left) / sec + "%" }} />
           </div>
+          {event}
+          {watching && (
+            <p>
+              Tim kamu menonton · {competing.map((t) => t.name).join(" vs ")}
+            </p>
+          )}
           <h2>{pair ? "Mana yang dibuat AI?" : "Foto asli atau buatan AI?"}</h2>
           <div className={"photos " + (pair ? "pair" : "")}>
             {pics.map((p, j) => (
@@ -754,42 +805,54 @@ export default function Game() {
             <div className="controls">
               {local ? (
                 <div className="grid manual">
-                  {teams.map((t, i) => (
-                    <div className="team" key={i}>
-                      <Team i={i} />
-                      <b>{t.name}</b>
-                      {choices.map((c, k) => (
-                        <button
-                          className={t.pick === k ? "selected" : ""}
-                          key={k}
-                          disabled={busy}
-                          onClick={() => call("vote", { team: i, pick: k })}
-                        >
-                          {pair ? "AB"[k] : c}
-                        </button>
-                      ))}
-                    </div>
-                  ))}
+                  {teams.map(
+                    (t, i) =>
+                      t.eligible && (
+                        <div className="team" key={i}>
+                          <Team i={i} />
+                          <b>{t.name}</b>
+                          {choices.map((c, k) => (
+                            <button
+                              className={t.pick === k ? "selected" : ""}
+                              key={k}
+                              disabled={busy}
+                              onClick={() => call("vote", { team: i, pick: k })}
+                            >
+                              {pair ? "AB"[k] : c}
+                            </button>
+                          ))}
+                        </div>
+                      ),
+                  )}
                 </div>
               ) : (
                 <div className="row wrap">
-                  {teams.map((t, i) => (
-                    <span
-                      className={"voted " + (t.answered ? "yes" : "")}
-                      key={i}
-                    >
-                      {t.answered ? <Check size={18} /> : <Timer size={16} />}
-                      {t.name}
-                    </span>
-                  ))}
+                  {teams.map(
+                    (t, i) =>
+                      t.eligible && (
+                        <span
+                          className={"voted " + (t.answered ? "yes" : "")}
+                          key={i}
+                        >
+                          {t.answered ? (
+                            <Check size={18} />
+                          ) : (
+                            <Timer size={16} />
+                          )}
+                          {t.name}
+                        </span>
+                      ),
+                  )}
                 </div>
               )}
               {hostBtn(
                 "show",
-                "Buka jawaban · " + answered + "/" + teams.length,
-                answered < teams.length && left > 0,
+                "Buka jawaban · " + answered + "/" + competing.length,
+                answered < competing.length && left > 0,
               )}
             </div>
+          ) : watching ? (
+            <p>Tunggu hasil ronde penentuan…</p>
           ) : (
             <div className="controls">
               {mine.answered || !left ? (
@@ -825,18 +888,32 @@ export default function Game() {
     if (phase === "review") {
       const a = pair ? solution : 0,
         b = pair ? 1 - solution : 0,
-        won = teams.filter((t) => t.pick === solution).length;
+        won = competing.filter((t) => t.pick === solution).length;
       return (
         <section className="box review wide">
           <div className="strap">
-            {idx + 1}/{size} ·{" "}
-            {host
-              ? won + " dari " + teams.length + " tim benar"
+            {progress} ·{" "}
+            {host || watching
+              ? won + " dari " + competing.length + " tim benar"
               : mine.bonus
                 ? "Benar! +" + mine.bonus + " poin"
                 : mine.answered
                   ? "Belum tepat"
                   : "Waktu habis"}
+          </div>
+          <div className="row wrap">
+            {event}
+            {!tieRound &&
+              teams.map(
+                (t, i) =>
+                  (host || i === me) &&
+                  t.streakBonus > 0 && (
+                    <span key={i} className="power hot">
+                      <Flame size={17} fill="currentColor" />
+                      {t.name} · Win Streak +300
+                    </span>
+                  ),
+              )}
           </div>
           <h2>
             {pair
@@ -866,8 +943,8 @@ export default function Game() {
               <div className="stats">
                 {choices.map((c, i) => {
                   const pct = Math.round(
-                    (100 * teams.filter((t) => t.pick === i).length) /
-                      teams.length,
+                    (100 * competing.filter((t) => t.pick === i).length) /
+                      competing.length,
                   );
                   return (
                     <div key={c}>
@@ -886,14 +963,20 @@ export default function Game() {
                     </div>
                   );
                 })}
-                {answered < teams.length && (
-                  <small>{teams.length - answered} tim tidak menjawab</small>
+                {answered < competing.length && (
+                  <small>
+                    {competing.length - answered} tim tidak menjawab
+                  </small>
                 )}
               </div>
               {host ? (
                 hostBtn(
                   "rank",
-                  idx === size - 1 ? "Lihat podium" : "Lihat peringkat",
+                  nextTie.length
+                    ? "Lihat finalis"
+                    : idx >= size - 1
+                      ? "Lihat podium"
+                      : "Lihat peringkat",
                 )
               ) : (
                 <b>Menunggu pemandu…</b>
@@ -904,22 +987,52 @@ export default function Game() {
       );
     }
     const end = phase === "end";
+    const winners = ordered.filter((t) => t.points === ordered[0].points);
+    const upcomingDouble =
+      g.competition && !end && idx + 1 < size && (idx + 2) % 6 === 0;
     return (
       <section className="box scores">
         {end && <Party end />}
         <Trophy size={50} fill="#ffce22" />
-        <h2>{end ? "Podium juara" : "Peringkat tim"}</h2>
+        <h2>
+          {end
+            ? winners.length > 1
+              ? "Juara bersama"
+              : "Podium juara"
+            : nextTie.length
+              ? "Sudden Death"
+              : "Peringkat tim"}
+        </h2>
         <p>
           {end
-            ? "Selamat, " +
-              ordered
-                .filter((t) => t.points === ordered[0].points)
-                .map((t) => t.name)
-                .join(" & ") +
-              "!"
-            : "Setelah soal " + (idx + 1) + " dari " + size}
+            ? "Selamat, " + winners.map((t) => t.name).join(" & ") + "!"
+            : nextTie.length
+              ? nextTie.map((i) => teams[i].name).join(" vs ")
+              : "Setelah soal " + (idx + 1) + " dari " + size}
         </p>
-        {end && (
+        {nextTie.length > 0 && (
+          <div className="tie-info">
+            <b>
+              <Trophy size={18} /> Ronde penentuan {tieRound + 1}/{tieLimit}
+            </b>
+            <div>
+              Benar +1 poin, tanpa bonus. Hanya tim teratas yang lanjut.{" "}
+              {tieRound + 1 === tieLimit
+                ? "Jika masih seri, juara bersama."
+                : ""}
+            </div>
+            {watching || (!host && !nextTie.includes(me)) ? (
+              <b>Tim kamu menonton.</b>
+            ) : null}
+          </div>
+        )}
+        {upcomingDouble && (
+          <span className="power">
+            <Zap size={17} fill="currentColor" />
+            Berikutnya · Double Points
+          </span>
+        )}
+        {end && winners.length <= 3 && (
           <div className="podium">
             {ordered.slice(0, 3).map((t, i) => (
               <div
@@ -946,8 +1059,24 @@ export default function Game() {
           <div key={t.i} className={"team " + (me === t.i ? "ready" : "")}>
             <b>#{1 + ordered.findIndex((a) => a.points === t.points)}</b>
             <Team i={t.i} />
-            <b>{t.name}</b>
-            <small>{end ? t.correct + " benar" : "+" + t.bonus}</small>
+            <div className="team-name">
+              <b>{t.name}</b>
+              {!tieRound && t.streak > 0 && (
+                <span className="run">
+                  <Flame size={14} fill="currentColor" />
+                  {t.streakBonus
+                    ? "Win Streak +300"
+                    : t.streak + " benar beruntun"}
+                </span>
+              )}
+            </div>
+            <small>
+              {end
+                ? t.correct + " benar"
+                : !t.eligible
+                  ? "Menonton"
+                  : "+" + t.bonus}
+            </small>
             <strong>{t.points}</strong>
           </div>
         ))}
@@ -967,7 +1096,14 @@ export default function Game() {
               </button>
             </>
           ) : (
-            hostBtn("next", "Soal berikutnya")
+            hostBtn(
+              "next",
+              nextTie.length
+                ? "Mulai Sudden Death"
+                : upcomingDouble
+                  ? "Mulai Double Points"
+                  : "Soal berikutnya",
+            )
           )
         ) : end ? (
           <button className="btn yellow" onClick={leave}>

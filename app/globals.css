@@ -1192,3 +1192,91 @@ input {
     font-size: 0.77rem;
   }
 }
+
+.perks {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin: 14px 0 18px;
+}
+.perks span,
+.power,
+.run,
+.tie-info b {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-size: 0.86rem;
+  font-weight: 900;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.perks span {
+  padding: 6px 10px;
+  border-radius: 18px;
+  color: #51269e;
+  background: #ece4ff;
+}
+.perks span:first-child,
+.power.hot {
+  color: #982430;
+  background: #ffe0d8;
+}
+.perks span:nth-child(2),
+.power {
+  background: #ffe451;
+  color: #45226e;
+}
+.power {
+  border-radius: 22px;
+  box-shadow: 0 3px var(--outline);
+  border: 2px solid var(--outline);
+  padding: 7px 14px;
+  font-size: 1rem;
+  margin: 4px auto 8px;
+  animation: enter 0.22s ease-out;
+}
+.power.duel,
+.tie-info {
+  color: #40147c;
+  background: #7af3ed;
+}
+.tie-info {
+  padding: 12px;
+  border-radius: 16px;
+  margin-bottom: 14px;
+  font-weight: 700;
+}
+.tie-info b {
+  font-size: 1.04rem;
+}
+.team-name {
+  min-width: 0;
+}
+.run {
+  display: flex;
+  justify-content: flex-start;
+  font-size: 0.77rem;
+  color: #a7331a;
+  margin-top: 3px;
+}
+.run svg,
+.perks svg,
+.power svg {
+  flex-shrink: 0;
+}
+.scores p,
+.count,
+.arena p {
+  overflow-wrap: anywhere;
+}
+.count .power {
+  margin-top: 16px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .power {
+    animation: none;
+  }
+}
