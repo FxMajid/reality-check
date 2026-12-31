@@ -7,6 +7,7 @@ type Team = {
   pick: number;
   bonus: number;
   streak?: number;
+  reaction?: { emoji: string; at: number; count: number };
 };
 type Phase = "lobby" | "play" | "review" | "rank" | "end";
 export type Room = {
@@ -216,6 +217,33 @@ function extraPair(r: Room) {
     : undefined;
   return mix([...(pair ?? available[0])]);
 }
+const emojis = ["😂", "🔥", "😱", "👏", "🤔", "😎"];
+const maxReactions = 3;
+const reactionGap = 3000;
+// Allow a slow host poll to catch up. Only the latest emoji per team is shown.
+const reactionWindow = 10000;
+
+function reactionPad(r: Room, me: number, now: number) {
+  if (
+    r.mode !== "live" ||
+    r.phase !== "play" ||
+    me < 0 ||
+    !eligible(r, me) ||
+    r.teams[me].pick < 0 ||
+    now < r.start ||
+    now >= r.start + r.sec * 1000 ||
+    !r.teams.some((t, i) => eligible(r, i) && t.pick < 0)
+  )
+    return null;
+  const last = r.teams[me].reaction;
+  return {
+    emojis,
+    remaining: maxReactions - (last?.count ?? 0),
+    nextAt: last ? last.at + reactionGap : 0,
+    last: last?.emoji,
+  };
+}
+
 export function view(r: Room, key: string, now: number) {
   const host = r.owner === key,
     me = r.teams.findIndex((t) => t.key === key),
@@ -226,6 +254,19 @@ export function view(r: Room, key: string, now: number) {
   return {
     host,
     me,
+    reactionPad: reactionPad(r, me, now),
+    // Each team has just one slot. Repeated reads reuse the same event ID.
+    reactions:
+      host &&
+      r.mode === "live" &&
+      r.phase === "play" &&
+      now < r.start + r.sec * 1000
+        ? r.teams.flatMap(({ reaction }, team) =>
+            reaction && now < reaction.at + reactionWindow
+              ? [{ team, emoji: reaction.emoji, at: reaction.at }]
+              : [],
+          )
+        : [],
     stage: tieRound(r) ? "Sudden Death" : stage,
     competition: !!r.regularSize,
     multiplier: multiplier(r),
@@ -284,6 +325,21 @@ export function action(r: Room, key: string, d: any, now: number) {
     team.key = "";
     return;
   }
+  if (d.op === "react") {
+    const pad = reactionPad(r, me, now);
+    if (d.idx !== r.idx || !pad || !emojis.includes(d.emoji))
+      throw Error("Tim hanya bisa mengirim reaksi saat menunggu tim lain.");
+    if (!pad.remaining)
+      throw Error("Tim sudah mengirim 3 reaksi untuk soal ini.");
+    if (now < pad.nextAt)
+      throw Error("Tunggu sebentar sebelum mengirim reaksi lagi.");
+    r.teams[me].reaction = {
+      emoji: d.emoji,
+      at: now,
+      count: maxReactions - pad.remaining + 1,
+    };
+    return;
+  }
   if (
     d.op === "vote" &&
     r.phase === "play" &&
@@ -317,6 +373,7 @@ export function action(r: Room, key: string, d: any, now: number) {
     r.start = 0;
     for (const t of r.teams) {
       t.points = t.correct = t.bonus = t.streak = 0;
+      delete t.reaction;
       t.pick = -1;
     }
     return;
@@ -340,6 +397,7 @@ export function action(r: Room, key: string, d: any, now: number) {
     r.phase = "play";
     r.start = now + 3000;
     for (const t of r.teams) {
+      delete t.reaction;
       t.pick = -1;
       t.bonus = 0;
     }
@@ -355,6 +413,7 @@ export function action(r: Room, key: string, d: any, now: number) {
     r.phase = "review";
     const answer = solution(r);
     for (const [i, t] of r.teams.entries()) {
+      delete t.reaction;
       if (!eligible(r, i)) continue;
       if (t.pick !== answer) {
         t.bonus = t.streak = 0;
