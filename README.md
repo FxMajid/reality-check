@@ -16,6 +16,14 @@ Pada tiga soal terakhir, cari gambar AI dari sepasang gambar. Setelah setiap soa
 
 Musik hanya diputar pada perangkat pemandu. Tombol pengeras suara mengatur volume. Kode ruang berlaku 24 jam. Gunakan browser yang sama untuk masuk kembali sebagai pemandu atau melanjutkan sesi tim.
 
+## Aturan kompetisi
+
+Ketiga fitur ini otomatis aktif di kedua mode. Permainan yang sudah berjalan dengan aturan lama tetap memakai aturan semula sampai pemandu memilih **Main lagi**.
+
+- **Win Streak** — Setiap 3 jawaban benar beruntun memberi tambahan 300 poin. Bonus muncul lagi pada jawaban benar ke-6, ke-9, dan seterusnya. Salah atau melewatkan soal mengulang hitungan dari nol.
+- **Double Points** — Pada soal ke-6, 12, dan 18, poin jawaban dan kecepatan dikalikan dua. Bonus Win Streak ditambahkan sesudahnya. Contohnya, enam jawaban benar berturut-turut dalam mode satu layar menghasilkan 1.700 poin pada soal keenam (2 × 700 + 300).
+- **Sudden Death** — Jika posisi pertama seri setelah soal reguler terakhir, hanya tim teratas yang ikut ronde A/B tambahan. Tim lain bisa menonton. Jawaban benar mendapat 1 poin tanpa bonus kecepatan, pengganda, atau Win Streak. Jika semua benar atau semua salah, semua finalis bertahan. Pemandu melanjutkan hingga ada satu pemenang atau sampai 5 ronde tambahan. Tim yang masih seri di puncak menjadi juara bersama.
+
 ## Bank soal
 
 Ada 100 gambar dengan pembahasan, terdiri dari 51 foto bersumber dan 49 gambar buatan AI. Pilih **Bertahap** untuk melewati ronde mudah, sedang, lalu sulit. Pilih **Mudah**, **Sedang**, atau **Sulit** untuk mempertahankan satu tingkat pada semua soal tunggal.
