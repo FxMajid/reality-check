@@ -1,0 +1,53 @@
+<div align="center">
+  <img src="public/scout.webp" alt="Maskot kamera Reality Check" width="260">
+  <h1>Reality Check · Asli atau AI?</h1>
+  <p>Kuis foto berbahasa Indonesia untuk 2–8 tim.</p>
+  <a href="https://reality-check-tim-8j.silkendune8.chatgpt.site/">Mainkan di browser</a>
+</div>
+
+## Cara bermain
+
+Pemandu memilih **Buat permainan**, lalu mengatur nama tim, jumlah soal (6, 12 atau 18) dan waktu menjawab (15, 30, 45 atau 60 detik). Untuk delapan peserta, pengaturan awalnya empat tim berisi dua orang.
+
+- **HP per tim** — Buka lobi dan tampilkan kode QR. Satu anggota dari setiap tim memindai kode dan memilih nama tim. Pemandu memulai setelah semua tim siap. Setiap jawaban benar bernilai 700 poin dengan bonus kecepatan hingga 300 poin.
+- **Satu layar** — Pemandu mencatat jawaban setiap tim tanpa bonus kecepatan. Mode ini juga membutuhkan server permainan.
+
+Pada tiga soal terakhir, cari gambar AI dari sepasang gambar. Setelah setiap soal, buka pembahasan dan perbesar detail bertanda lingkaran. Ciri visual bisa mengecoh. Label mengikuti sumber foto atau catatan pembuatan gambar AI.
+
+Musik hanya diputar pada perangkat pemandu. Tombol pengeras suara mengatur volume. Kode ruang berlaku 24 jam. Gunakan browser yang sama untuk masuk kembali sebagai pemandu atau melanjutkan sesi tim.
+
+## Menjalankan secara lokal
+
+Gunakan Node.js 24 dan npm. Dari direktori utama proyek, jalankan perintah berikut.
+
+```sh
+npm ci
+npm run db:local
+npm run dev
+```
+
+Buka alamat yang dicetak terminal. Untuk menguji satu layar, gunakan browser di komputer yang menjalankan server. Untuk simulasi beberapa tim di komputer yang sama, gunakan profil browser terpisah agar identitas perangkat berbeda. Kode QR pada localhost hanya mengarah ke perangkat itu sendiri. Untuk bermain melalui HP gunakan tautan publik di atas atau server HTTPS yang dapat dijangkau peserta.
+
+## Pemeriksaan dan build
+
+```sh
+npm test
+npm run typecheck
+npm run build
+npm start
+```
+
+Perintah terakhir melayani hasil build secara lokal. Gim menggunakan React, TypeScript, Vinext, Cloudflare Workers dan D1. GitHub Pages saja tidak menjalankan API permainan. Untuk hosting sendiri, siapkan D1, ganti ID contoh pada `wrangler.jsonc` dengan ID basis data tujuan, lalu terapkan migrasi di `drizzle/` pada basis data tersebut. Jangan mengunggah token atau data sesi.
+
+## Struktur
+
+| Lokasi | Isi |
+| --- | --- |
+| `app/page.tsx` | Lobi, QR, pertanyaan, pembahasan, peringkat dan podium |
+| `app/music.tsx` | Pemutaran dan transisi musik |
+| `app/api/play/` | API, aturan skor, bank soal dan kunci jawaban |
+| `db/` dan `drizzle/` | Skema dan migrasi D1 |
+| `public/` | Gambar, font dan musik |
+| `test/` | Pengujian logika kedua mode permainan |
+
+Repositori ini berisi kunci jawaban. Untuk kompetisi, bagikan tautan permainan kepada peserta. Lihat [kredit aset](CREDITS.md) untuk sumber foto dan lisensinya.
